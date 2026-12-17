@@ -67,7 +67,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _retryLoad() {
-    setState(() => _initial = _load());
+    final future = _load();
+    setState(() {
+      _initial = future;
+    });
   }
 
   void _setStatus(int id, MessageStatus status) {
