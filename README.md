@@ -1,17 +1,68 @@
-# flutter_async_taras
+# flutter-async-taras
 
-A new Flutter project.
+Практична робота 8 «Робота з асинхронним кодом у Dart» (Програмування для мобільних платформ, група alk43, Тарас Денис Миколайович).
 
-## Getting Started
+**Номер у списку: 82; варіант 2 за циклом 1–5.** Тема: «Чат служби підтримки».
 
-This project is a starting point for a Flutter application.
+## Опис
 
-A few resources to get you started if this is your first Flutter project:
+Екран чату з оператором підтримки, відповіді якого імітуються.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Історія повідомлень і профіль оператора завантажуються паралельно (`Future.wait`, тайм-аут 3 с). Порожня історія має власну заглушку, помилка — кнопку «Повторити».
+- «Оператор» відповідає через випадкові 2–5 с; поки він «друкує», видно «Оператор друкує…».
+- Надіслане повідомлення має статус «надсилається» → «доставлено» або «не доставлено» з кнопкою «Надіслати повторно».
+- Лічильник непрочитаних в `AppBar` оновлюється з того самого потоку, що й список повідомлень.
+- Мережа імітується через `Future.delayed` у `FakeApi` з параметром частоти збоїв. Меню в `AppBar`: «Симулювати збій сервера», «Порожня історія», «Повільна мережа (тайм-аут)».
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Запуск
+
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+## Де в коді
+
+| Вимога | Місце |
+|---|---|
+| `Future.wait` (історія + профіль) із тайм-аутом 3 с | `lib/screens/chat_screen.dart`, `_load()` |
+| Повтор після помилки/тайм-ауту завантаження | кнопка «Повторити» -> `_retryLoad()` створює новий `Future` (поза `build()`) |
+| Тайм-аут надсилання `.timeout(...)`, `TimeoutException` -> «не доставлено» | `lib/services/chat_service.dart`, `send()`; обробка в `_deliver()` |
+| Повторне надсилання | кнопка «Надіслати повторно» в `lib/widgets/message_bubble.dart` -> `_deliver()` |
+| `FutureBuilder`: завантаження / помилка / порожньо / дані | `chat_screen.dart`, `build()` і `_buildChat()` |
+| `StreamBuilder` («Оператор друкує…») | `chat_screen.dart`, `_buildChat()`, потік `ChatFeed.typing` |
+| `StreamController.broadcast()` | `lib/services/chat_feed.dart` |
+| Два слухачі одного потоку | `_listSub` (список) і `_counterSub` (лічильник) в `initState()` |
+| `dispose()`: підписки, таймери, контролери | `_ChatScreenState.dispose()` + `ChatFeed.dispose()` |
+| Перевірка `mounted` після `await` | `_load()`, `_deliver()` у `chat_screen.dart` |
+| Імітація мережі з частотою збоїв | `lib/services/fake_api.dart` |
+
+## Чому `broadcast()`
+
+Вхідні повідомлення слухають двоє: список повідомлень і лічильник непрочитаних у `AppBar`. Це можливо лише для потоку `StreamController.broadcast()`.
+
+Якщо замінити його на звичайний `StreamController` (single-subscription):
+
+- другий виклик `listen()` на тому самому потоці одразу кине `StateError: Stream has already been listened to`, тобто або список, або лічильник не працюватиме (це перевіряє тест у `test/widget_test.dart`);
+- такий потік буферизує події до появи першого слухача й віддає їх лише йому, тож лічильник і список розійшлися б у даних;
+- щоб обійти це, довелося б вручну розсилати події з одного слухача іншому, тобто фактично відтворювати `broadcast`.
+
+Особливість `broadcast`: події без слухачів не буферизуються, а губляться, тому слухачі підписуються в `initState()` до того, як можуть надійти повідомлення. Закривати контролер потрібно в `dispose()`, інакше він і підписки залишаться в пам'яті після виходу з екрана.
+
+## Чому `dispose()`
+
+Таймер відповіді оператора, підписки та контролери живуть довше за віджет. Без `dispose()` таймер спрацює після виходу з екрана й спробує додати подію/викликати `setState` для знищеного `State` (витік пам'яті й помилки в консолі). Тому `dispose()` скасовує підписки, таймери (`ChatFeed._timers`), закриває обидва контролери (`incoming`, `typing`) і `TextEditingController`; після `await` у методах надсилання є перевірка `mounted`.
+
+## Скриншоти станів
+
+Скриншоти лежать у `docs/` (див. `docs/README.md`): завантаження, помилка, порожньо, дані, оновлення в реальному часі.
+
+## Декларація використання ШІ
+
+- Інструмент: Claude (Anthropic), через Claude Code.
+- Мета: створення чернетки проєкту, коду варіанта 2 та цього README за вимогами практичної 8.
+- Запит (промпт): [ДЕНИС: заповнити]
+- Що увійшло до роботи: код у `lib/`, `test/widget_test.dart`, текст README.
+- Власне доопрацювання: [ДЕНИС: заповнити]
